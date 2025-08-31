@@ -8,72 +8,90 @@ import time
 import random
 import csv
 
-# ---------- Human typing helper ----------
 def human_typing(element, text, delay_range=(0.1, 0.3)):
     for char in text:
         element.send_keys(char)
         time.sleep(random.uniform(*delay_range))
 
-# ---------- Chrome setup ----------
 chrome_options = Options()
-chrome_options.add_experimental_option("detach", True)  # Keep browser open
+chrome_options.add_experimental_option("detach", True)  
 driver = webdriver.Chrome(options=chrome_options)
 wait = WebDriverWait(driver, 30)
 
-# ------------------ STEP 1: Login to Microsoft ------------------
+#login
 driver.get("https://login.live.com/")
 
-# Enter email
-email_box = wait.until(EC.presence_of_element_located((By.ID, "i0116")))
-human_typing(email_box, "rajairsam75@gmail.com")  # replace with your test account
+# Enter Email
+email_box = wait.until(EC.presence_of_element_located((By.ID, "usernameEntry")))
+human_typing(email_box, "mprediator350@gmail.com")  # replace with your test account
+time.sleep(random.uniform(1, 2))
 email_box.send_keys(Keys.RETURN)
-time.sleep(random.uniform(2, 4))
 
-# Enter password
-password_box = wait.until(EC.presence_of_element_located((By.ID, "i0118")))
-human_typing(password_box, "YourPasswordHere")  # replace with your test account password
-password_box.send_keys(Keys.RETURN)
-time.sleep(random.uniform(2, 4))
-
-# Handle "Stay signed in?" popup
+# Handle "Send code" if present
 try:
-    stay_popup = wait.until(EC.element_to_be_clickable((By.ID, "idBtn_Back")))
-    stay_popup.click()
-    print("Clicked 'No' on Stay signed in popup.")
+    send_code_btn = wait.until(
+        EC.element_to_be_clickable(
+            (By.XPATH, '//button[@data-testid="primaryButton" and text()="Send code"]')
+        )
+    )
+    time.sleep(random.uniform(2, 4))
+    send_code_btn.click()
+    print("Send code clicked. Enter OTP manually in browser.")
 except:
-    print("No Stay signed in popup appeared.")
+    print("No 'Send code' step this time.")
 
-# Give user time for 2FA manually if required
-print("If 2FA/OTP appears, enter it manually in the browser. Waiting 15 seconds...")
-time.sleep(15)
+# handle stay signed in page
+while True:
+    try:
+        stay_popup = WebDriverWait(driver, 2).until(
+            EC.element_to_be_clickable(
+                (By.XPATH, '//button[@data-testid="primaryButton" or @data-testid="secondaryButton"]')
+            )
+        )
+        try:
+            yes_btn = driver.find_element(By.XPATH, '//button[@data-testid="primaryButton" and text()="Yes"]')
+            yes_btn.click()
+            print("Clicked 'Yes' on Stay signed in popup.")
+        except:
+            try:
+                no_btn = driver.find_element(By.XPATH, '//button[@data-testid="secondaryButton" and text()="No"]')
+                no_btn.click()
+                print("Clicked 'No' on Stay signed in popup.")
+            except:
+                print("Stay signed in popup appeared but buttons not found.")
+        break
+    except:
+        try:
+            # Check if profile icon appears to confirm login
+            profile_icon = driver.find_element(By.XPATH, '//a[contains(@aria-label,"Account") or contains(@href,"profile")]')
+            print("Login confirmed via profile icon.")
+            break
+        except:
+            time.sleep(1)
 
-# ------------------ STEP 2: Navigate to Bing Chat ------------------
+# goes to bingchat after login
 driver.get("https://www.bing.com/chat")
 chat_box = wait.until(EC.presence_of_element_located((By.ID, "userInput")))
 print("Bing Chat loaded successfully!")
 
-# ------------------ STEP 3: Prepare queries ------------------
+# queries handling logic
 dummy_queries = [
     "Hello Copilot, testing automation 1.",
     "Please give me a summary of Python.",
     "What is Selenium used for?",
-    "Explain ETL in simple terms.",
-    "List the top 5 programming languages in 2025.",
-    "Give a short summary of AI chatbots.",
-    "Explain the difference between list and dictionary in Python.",
-    "What are some best practices for web scraping?",
-    "How can I automate data collection with Python?",
-    "Explain rate limiting and why it's important in web scraping."
+    "Explain ETL in simple terms."
 ]
 
-# ------------------ STEP 4: Prepare CSV ------------------
+#Prepare CSV 
 csv_file = "bing_chat_responses.csv"
 with open(csv_file, mode="w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f)
     writer.writerow(["Query", "Response"])
 
-    # ------------------ STEP 5: Send queries and capture responses ------------------
+#send queries and capture responses
+
     for query in dummy_queries:
+        # Focus on chat box
         chat_box = wait.until(EC.presence_of_element_located((By.ID, "userInput")))
         human_typing(chat_box, query, delay_range=(0.15, 0.35))
         time.sleep(random.uniform(1, 2))
@@ -85,8 +103,9 @@ with open(csv_file, mode="w", newline="", encoding="utf-8") as f:
         try:
             last_response = WebDriverWait(driver, 60).until(
                 EC.presence_of_all_elements_located((By.CSS_SELECTOR, "div[data-testid='conversation-response']"))
-            )[-1]
+            )[-1]  # get last response element
 
+            # Wait until response stops changing
             stable_count = 0
             prev_text = ""
             while stable_count < 2:
@@ -101,6 +120,7 @@ with open(csv_file, mode="w", newline="", encoding="utf-8") as f:
         except:
             response_text = "[Response not found or took too long]"
 
+        # Write query & response to CSV
         writer.writerow([query, response_text])
         print(f"Response captured: {response_text[:50]}...")
 
